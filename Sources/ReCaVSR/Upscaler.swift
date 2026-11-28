@@ -4,11 +4,13 @@ import Foundation
 ///
 /// ReCaVSR streams the video through itself a block at a time, so the whole video is one
 /// ComfyUI run whatever its length. The upscaled video is then saved, with the original audio,
-/// as "<name> upscaled.mp4" next to the original.
+/// as "<name> upscaled 2x.mp4" (3x, 4x) next to the original. When a resize is chosen, that
+/// file is resized down with VideoToolbox and saved as "<name> upscaled 2x 1080p.mp4" instead.
 enum Upscaler {
     static func run(input: URL,
                     info: VideoInfo,
                     scale: Scale,
+                    resize: TargetResolution? = nil,
                     modelsFolder: URL,
                     engine: ComfyEngine,
                     report: @escaping @Sendable (String, Double?) -> Void) async throws -> URL {
@@ -45,6 +47,8 @@ enum Upscaler {
         defer { try? fm.removeItem(at: AppPaths.temp.appendingPathComponent("temp/recavsr", isDirectory: true)) }
         let promptID = try await client.queue(graph, clientID: clientID)
 
+        let upscaleShare = resize == nil ? 0.98 : 0.9
+
         // Progress counts from the first block, so the estimate leaves out loading the models.
         var firstBlockAt: Date?
         var firstBlockFraction = 0.0
@@ -60,8 +64,8 @@ enum Upscaler {
                     firstBlockAt = Date()
                     firstBlockFraction = blocks
                 }
-                // The last 2% is saving the file.
-                let fraction = blocks * 0.98
+                // The last 2% is saving the file (10% when it is also resized).
+                let fraction = blocks * upscaleShare
                 report(progressText(scale: scale, blocks: blocks, from: firstBlockFraction, since: firstBlockAt!),
                        fraction)
             }
@@ -71,15 +75,40 @@ enum Upscaler {
         }
         defer { try? fm.removeItem(at: upscaled) }
 
-        report("Saving…", 0.98)
+        report("Saving…", upscaleShare)
         let folder = input.deletingLastPathComponent()
         let base = input.deletingPathExtension().lastPathComponent
-        let destination = uniqueDestination(in: folder, baseName: "\(base) upscaled", ext: "mp4")
+        let name = "\(base) upscaled \(scale.rawValue)x" + (resize.map { " \($0.rawValue)" } ?? "")
+        let destination = uniqueDestination(in: folder, baseName: name, ext: "mp4")
+
+        guard let resize else {
+            do {
+                try await VideoAssembler.assemble(upscaled: upscaled, source: input, info: info, to: destination)
+            } catch {
+                try? fm.removeItem(at: destination)
+                throw error
+            }
+            report("Done", 1)
+            return destination
+        }
+
+        // Resize: the full-size video with its audio goes to the work folder first, and only
+        // the resized file is saved next to the original.
+        let assembled = AppPaths.temp.appendingPathComponent("recavsr-\(token)-full.mp4")
+        defer { try? fm.removeItem(at: assembled) }
         do {
-            try await VideoAssembler.assemble(upscaled: upscaled, source: input, info: info, to: destination)
+            try fm.createDirectory(at: AppPaths.temp, withIntermediateDirectories: true)
+            try await VideoAssembler.assemble(upscaled: upscaled, source: input, info: info, to: assembled)
         } catch {
-            try? fm.removeItem(at: destination)
+            try? fm.removeItem(at: assembled)
             throw error
+        }
+        try Task.checkCancellation()
+        let text = "Resizing to \(resize.rawValue) with VideoToolbox…"
+        report(text, 0.92)
+        let job = ResizeJob(source: assembled, destination: destination, settings: try ResizeSettings.standard(resize))
+        try await job.run { fraction in
+            report(text, 0.92 + 0.08 * fraction)
         }
         report("Done", 1)
         return destination

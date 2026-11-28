@@ -8,6 +8,8 @@ struct QueueItem: Identifiable, Equatable {
     let url: URL
     let info: VideoInfo
     let scale: Scale
+    /// The size the upscaled video is resized down to, if any.
+    let resize: TargetResolution?
     /// Why the last batch could not upscale it. A failed video stays in the queue, and the
     /// next Go tries it again.
     var failure: String?
@@ -51,7 +53,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var videoURL: URL?
     @Published private(set) var videoInfo: VideoInfo?
     /// Every launch starts at ×2; the choice is not remembered.
-    @Published var scale: Scale = .x2
+    @Published var scale: Scale = .x2 { didSet { dropUnavailableResize() } }
+    /// Resize the upscaled video down to this size with VideoToolbox. Off at every launch, and
+    /// turned off when the video or factor changes so that it no longer applies.
+    @Published var resize: TargetResolution?
     @Published private(set) var modelsFolder: URL?
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var missingModels: [ModelFile] = []
@@ -120,6 +125,21 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    /// The chosen video's size after upscaling, as it is shown.
+    var upscaledSize: CGSize? {
+        videoInfo.map { TargetResolution.upscaledSize(of: $0, scale: scale) }
+    }
+
+    /// Whether a resize option can be chosen for the chosen video and factor.
+    func canResize(to target: TargetResolution) -> Bool {
+        guard let size = upscaledSize else { return false }
+        return target.isAvailable(for: size)
+    }
+
+    private func dropUnavailableResize() {
+        if let resize, !canResize(to: resize) { self.resize = nil }
+    }
+
     /// Every model file. One set serves every factor.
     private var allModelFiles: [ModelFile] { ReCaVSRModels.all }
 
@@ -148,6 +168,7 @@ final class AppModel: ObservableObject {
                 guard videoCheck == check else { return }
                 videoURL = url
                 videoInfo = info
+                dropUnavailableResize()
                 // During a batch the status area shows its progress; leave it.
                 if !isBusy { phase = .idle }
             } catch {
@@ -229,6 +250,7 @@ final class AppModel: ObservableObject {
     func startUpscale() {
         guard canUpscale, let video = videoURL, let info = videoInfo, let folder = modelsFolder else { return }
         let chosenScale = scale
+        let chosenResize = resize
         let id = beginJob()
 
         jobTask = Task { [self] in
@@ -236,7 +258,7 @@ final class AppModel: ObservableObject {
                 try await ensureModels(in: folder, job: id)
                 let started = Date()
                 upscaleStartedAt = started
-                let output = try await Upscaler.run(input: video, info: info, scale: chosenScale,
+                let output = try await Upscaler.run(input: video, info: info, scale: chosenScale, resize: chosenResize,
                                                     modelsFolder: folder, engine: engine) { [weak self] text, fraction in
                     Task { @MainActor in self?.update(id, .working(text, fraction)) }
                 }
@@ -258,7 +280,7 @@ final class AppModel: ObservableObject {
     /// Adds the video in the video box, at the chosen factor, to the end of the queue.
     func addToQueue() {
         guard let url = videoURL, let info = videoInfo else { return }
-        queue.append(QueueItem(url: url, info: info, scale: scale))
+        queue.append(QueueItem(url: url, info: info, scale: scale, resize: resize))
         if !isBusy { phase = .idle }
     }
 
@@ -297,7 +319,7 @@ final class AppModel: ObservableObject {
                     upscaleStartedAt = Date()
                     update(id, .working(prefix + "Starting…", nil))
                     do {
-                        let output = try await Upscaler.run(input: item.url, info: item.info, scale: item.scale,
+                        let output = try await Upscaler.run(input: item.url, info: item.info, scale: item.scale, resize: item.resize,
                                                             modelsFolder: folder, engine: engine) { [weak self] text, fraction in
                             Task { @MainActor in self?.update(id, .working(prefix + text, fraction)) }
                         }

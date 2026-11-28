@@ -51,6 +51,7 @@ struct ContentView: View {
             modePicker
             videoCard
             scaleCard
+            resizeCard
             modelsCard
             actionArea
         }
@@ -137,12 +138,38 @@ struct ContentView: View {
         }
     }
 
+    /// Optional VideoToolbox downscale of the result. Each option stays grayed out until the
+    /// upscaled size calls for it: 1080p above 1080p up to 2160p, 2160p above 2160p.
+    private var resizeCard: some View {
+        Card(title: "Resize") {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(TargetResolution.allCases) { target in
+                    let enabled = model.canResize(to: target) && model.canEditSelection
+                    Toggle(isOn: Binding(
+                        get: { model.resize == target },
+                        set: { model.resize = $0 ? target : nil })) {
+                        // The window's white text would otherwise stay bright when disabled.
+                        Text(target.label)
+                            .foregroundStyle(enabled ? .white : .white.opacity(0.4))
+                    }
+                    .toggleStyle(.checkbox)
+                    .disabled(!enabled)
+                }
+                if let size = model.upscaledSize {
+                    Text("Upscaled size: \(Int(size.width))×\(Int(size.height))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+        }
+    }
+
     private var modelsCard: some View {
         Card(title: "Model files") {
             // Fixed height, so the box stays the same size whether or not the download button shows.
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.modelsFolder?.path ?? "No folder chosen")
+                    Text(model.modelsFolder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen")
                         .font(.callout)
                         .lineLimit(1)
                         .truncationMode(.head)
@@ -454,6 +481,7 @@ struct ContentView: View {
     private func queueDetails(_ item: QueueItem) -> String {
         let size = item.info.displaySize
         return "\(Int(size.width))×\(Int(size.height)) · \(Self.clock(item.info.duration.rounded())) · "
+            + (item.resize.map { "to \($0.rawValue) · " } ?? "")
             + item.url.deletingLastPathComponent().lastPathComponent
     }
 

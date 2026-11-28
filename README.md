@@ -86,10 +86,15 @@ The engine's binaries are signed with the hardened runtime and the exceptions in
    fails stays, with the reason, and the batch goes on. Videos can be added while a batch runs,
    and the queue is kept when you switch modes, for as long as the app is open.
 2. **Video**: choose or drop an MP4, MOV or M4V. The file is checked when it is
-   chosen. The result is always saved as `<name> upscaled.mp4` in the same folder
+   chosen. The result is always saved as `<name> upscaled 2x.mp4` (or 3x, 4x) in the same folder
    (a number is added if the name is taken), with the original audio. Audio MP4 players
    don't expect, such as the PCM in many MOV files, is converted to AAC. A phone video's
    rotation is kept.
+   **Resize** (optional, under the upscale factor): when the upscaled video is above 1080p
+   (up to 2160p) it can be resized down to 1080p, and when it is above 2160p down to 2160p,
+   with Apple's VideoToolbox (hardware scaling, hardware HEVC at 85% quality, or H.264 where
+   the Mac has no HEVC encoder). Only the resized file is kept, as
+   `<name> upscaled 2x 1080p.mp4`. Each option is grayed out until the upscaled size calls for it.
 3. **Models**: three files, stored in a folder you pick, in ComfyUI's layout (`recavsr/`):
 
    | File | Size | From |
