@@ -15,15 +15,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Sources, pinned to the commits the app was tested with. ComfyUI-ReCaVSR needs ComfyUI 0.44 or
-# later (this is 0.45.0 plus a few commits); ComfyUI-ReCaVSR 2.0.0; int8-Fast 1.2.0.
+# later (this is release 0.46.4); ComfyUI-ReCaVSR 2.0.0; int8-Fast 1.4.0.
 COMFY_REPO="https://github.com/Comfy-Org/ComfyUI.git"
-COMFY_COMMIT="74eb0c4b8a1a894e7210326882a8d9a016e37ccb"
+COMFY_COMMIT="4fcb66254e833ef1f22a81f8bcdd033b57579618"
 RECAVSR_REPO="https://github.com/PedroMarinhoDev/ComfyUI-ReCaVSR.git"
 RECAVSR_COMMIT="831769467c89b35ee47926189ac8189be63883d1"
 # Applied in order to the pinned commit.
 RECAVSR_PATCHES=("engine_patches/ComfyUI-ReCaVSR-1-apple-silicon.patch" "engine_patches/ComfyUI-ReCaVSR-2-color.patch")
 INT8_REPO="https://github.com/Illuminus7/ComfyUI-AppleSilicon-int8-Fast.git"
-INT8_COMMIT="d79490cf566af1c29e8bfab41ef9f0359dc6b5d2"
+INT8_COMMIT="4e0bb13b7d7ebb7f1564c3e316e77f9a6ed5fe2b"
 
 # PyTorch for Apple Silicon, pinned to the versions the engine was tested with. int8-Fast's Metal
 # kernels need PyTorch 2.13 or later. torchaudio is left out: the engine does not process audio.

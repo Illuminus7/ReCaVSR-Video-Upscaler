@@ -1,6 +1,9 @@
-**Download `ReCaVSR-1.3.0.dmg`**, open it and drag ReCaVSR to Applications.
+**Download `ReCaVSR-1.3.1.dmg`**, open it and drag ReCaVSR to Applications.
 
-**What's new in 1.3.0**
+**What's new in 1.3.1**
+- The bundled engine is updated to ComfyUI 0.46.4 (was 0.45.0) and ComfyUI-AppleSilicon-int8-Fast 1.4.0 (was 1.2.0), with faster int8 linear and attention kernels and better memory handling on Apple Silicon.
+
+**New in 1.3.0**
 - Resize the result down with Apple's VideoToolbox, in a new Resize section under the upscale factor: to 1080p when the upscaled video is above 1080p (up to 2160p), or to 2160p when it is above 2160p. Hardware scaling and hardware HEVC at 85% quality (H.264 on Macs without an HEVC encoder). Only the resized file is kept. Each option stays grayed out until the upscaled size calls for it. In batch mode each video keeps its own choice.
 - The result's name now includes the factor, and the resize when one is chosen: `<name> upscaled 2x.mp4`, `<name> upscaled 2x 1080p.mp4`.
 
@@ -24,4 +27,4 @@
 
 **First launch:** the app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings ▸ Privacy & Security and click **Open Anyway**.
 
-SHA-256 of the DMG: `faebefdb182d76ecd4b929cc5c6e0c525174bb94c585621e54d6bb884863de29`
+SHA-256 of the DMG: `724bcd36b576fb332809b16da9e923fb36aabae5c9a950dbbf691acb8dc00229`

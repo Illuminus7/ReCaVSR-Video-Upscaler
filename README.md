@@ -46,8 +46,8 @@ it; delete that folder to stage it again. The engine is:
 
 - a standalone Python 3.13 (fetched by `uv`), with PyTorch 2.15.0, PyAV 17.0.1, OpenCV and
   ComfyUI's requirements;
-- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) at a pinned commit (0.45.0 plus a few
-  commits; the ReCaVSR nodes need 0.44 or later);
+- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) at a pinned commit (release 0.46.4;
+  the ReCaVSR nodes need 0.44 or later);
 - the [ComfyUI-ReCaVSR](https://github.com/PedroMarinhoDev/ComfyUI-ReCaVSR) nodes at a pinned
   commit (2.0.0), with this app's two patches from `engine_patches/` applied:
   - **Apple Silicon**: the nodes' attention kernels are written in Triton, which runs only on
@@ -57,7 +57,7 @@ it; delete that folder to stage it again. The engine is:
     BT.601 and no colour label, which shifts saturated colours. The patch writes with the
     input's matrix and copies its colour labels, so the upscale shows the original's colours;
 - the [ComfyUI-AppleSilicon-int8-Fast](https://github.com/Illuminus7/ComfyUI-AppleSilicon-int8-Fast)
-  node at a pinned commit (release 1.2.0), which runs the int8 transformer on the Mac's GPU.
+  node at a pinned commit (release 1.4.0), which runs the int8 transformer on the Mac's GPU.
 
 The pinned versions are at the top of `scripts/build_engine.sh`. To build from local
 copies instead, set `COMFY_SRC` to a ComfyUI folder (and `INT8_SRC`, `RECAVSR_SRC` to the
