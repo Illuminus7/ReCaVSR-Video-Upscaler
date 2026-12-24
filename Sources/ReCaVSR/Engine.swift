@@ -35,6 +35,38 @@ final class ComfyEngine: @unchecked Sendable {
     /// The engine's last output lines, for error messages.
     var recentOutput: String { tail.lastLines(12) }
 
+    /// The end of the engine's output, for diagnostics.
+    func output(lines: Int) -> String { tail.lastLines(lines) }
+
+    /// The engine's process, while it runs.
+    var processID: pid_t? {
+        lock.withLock { process?.isRunning == true ? process?.processIdentifier : nil }
+    }
+
+    /// Ends a prompt the user stopped. ReCaVSR notices an interrupt only between blocks of
+    /// frames, so an engine that is still busy after `patience` seconds is shut down; the next
+    /// job starts a new one. Either way nothing is left running that a new job would wait behind.
+    ///
+    /// Runs in a task of its own: the caller's is cancelled by then, and URLSession sends
+    /// nothing from a cancelled task.
+    func abandon(promptID: String?, patience: TimeInterval = 4) async {
+        await Task.detached { [self] in
+            guard isRunning else { return }
+            if let promptID {
+                let client = ComfyClient(baseURL: baseURL)
+                let deadline = Date().addingTimeInterval(patience)
+                await client.interrupt()
+                while Date() < deadline {
+                    // The history gets its entry once the prompt has ended.
+                    if (try? await client.history(for: promptID, timeout: 2)) != nil { return }
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+            }
+            tail.append(Data("\n[ReCaVSR app] The engine did not stop in time and was shut down.\n".utf8))
+            stop()
+        }.value
+    }
+
     /// An error describing why the engine is no longer running.
     func stoppedError(_ context: String) -> AppError {
         let detail = recentOutput
@@ -74,6 +106,14 @@ final class ComfyEngine: @unchecked Sendable {
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
         environment["PYTHONNOUSERSITE"] = "1"
         environment["PYTHONUNBUFFERED"] = "1"
+        // int8-Fast 2.x leaves video convolutions to PyTorch, which is slower for ReCaVSR than the
+        // node's own shader. Setting this skips the node's chip check, and the shader gives wrong
+        // results before M5, so set it only on a chip known to be M5 or later.
+        if environment["ASFP8_CONV_IM2COL"] == nil,
+           let generation = Self.chipGeneration(Diagnostics.sysctlString("machdep.cpu.brand_string") ?? ""),
+           generation >= 5 {
+            environment["ASFP8_CONV_IM2COL"] = "3d"
+        }
         p.environment = environment
         p.standardInput = FileHandle.nullDevice
 
@@ -160,6 +200,13 @@ final class ComfyEngine: @unchecked Sendable {
 
     // MARK: Helpers
 
+    /// The M-series generation in a chip name: 5 for "Apple M5 Max". Nil for any other name.
+    static func chipGeneration(_ name: String) -> Int? {
+        let prefix = "Apple M"
+        guard name.hasPrefix(prefix) else { return nil }
+        return Int(name.dropFirst(prefix.count).prefix(while: \.isNumber))
+    }
+
     /// Asks the system for a free TCP port on localhost.
     private static func freeLocalPort() throws -> Int {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -238,6 +285,7 @@ private final class OutputTail: @unchecked Sendable {
 final class ProgressMonitor: @unchecked Sendable {
     private let lock = NSLock()
     private var latest: [String: (value: Double, max: Double)] = [:]   // keyed by "promptID/node"
+    private var started: Set<String> = []                              // "promptID/node"
     private let task: URLSessionWebSocketTask
     private var listener: Task<Void, Never>?
 
@@ -258,6 +306,11 @@ final class ProgressMonitor: @unchecked Sendable {
         }
     }
 
+    /// Whether the given node has started running in the given prompt.
+    func hasStarted(promptID: String, node: String) -> Bool {
+        lock.withLock { started.contains("\(promptID)/\(node)") }
+    }
+
     func close() {
         listener?.cancel()
         task.cancel(with: .normalClosure, reason: nil)
@@ -268,10 +321,12 @@ final class ProgressMonitor: @unchecked Sendable {
             guard let message = try? await task.receive() else { return }
             guard case .string(let text) = message,
                   let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-                  json["type"] as? String == "progress",
+                  let type = json["type"] as? String,
                   let data = json["data"] as? [String: Any],
                   let prompt = data["prompt_id"] as? String,
-                  let node = data["node"] as? String,
+                  let node = data["node"] as? String else { continue }
+            if type == "executing" { lock.withLock { _ = started.insert("\(prompt)/\(node)") } }
+            guard type == "progress",
                   let value = (data["value"] as? NSNumber)?.doubleValue,
                   let max = (data["max"] as? NSNumber)?.doubleValue else { continue }
             lock.withLock { latest["\(prompt)/\(node)"] = (value, max) }
@@ -308,8 +363,10 @@ struct ComfyClient {
     }
 
     /// Returns the history entry for a prompt, or nil while it is still queued or running.
-    func history(for promptID: String) async throws -> [String: Any]? {
-        let (data, _) = try await URLSession.shared.data(from: baseURL.appendingPathComponent("history/\(promptID)"))
+    func history(for promptID: String, timeout: TimeInterval = 60) async throws -> [String: Any]? {
+        var request = URLRequest(url: baseURL.appendingPathComponent("history/\(promptID)"))
+        request.timeoutInterval = timeout
+        let (data, _) = try await URLSession.shared.data(for: request)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         return json?[promptID] as? [String: Any]
     }
@@ -317,7 +374,7 @@ struct ComfyClient {
     func interrupt() async {
         var request = URLRequest(url: baseURL.appendingPathComponent("interrupt"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 5
+        request.timeoutInterval = 2
         _ = try? await URLSession.shared.data(for: request)
     }
 }

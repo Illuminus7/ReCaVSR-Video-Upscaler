@@ -44,9 +44,9 @@ The first build takes a few minutes and downloads about 1 GB: `scripts/build_eng
 stages the engine that goes inside the app, in `build/engine-stage`. Later builds reuse
 it; delete that folder to stage it again. The engine is:
 
-- a standalone Python 3.13 (fetched by `uv`), with PyTorch 2.15.0, PyAV 17.0.1, OpenCV and
+- a standalone Python 3.13 (fetched by `uv`), with PyTorch 2.15.0, PyAV 17.1.0, OpenCV and
   ComfyUI's requirements;
-- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) at a pinned commit (release 0.46.4;
+- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) at a pinned commit (release 0.50.0;
   the ReCaVSR nodes need 0.44 or later);
 - the [ComfyUI-ReCaVSR](https://github.com/PedroMarinhoDev/ComfyUI-ReCaVSR) nodes at a pinned
   commit (2.0.0), with this app's two patches from `engine_patches/` applied:
@@ -57,7 +57,7 @@ it; delete that folder to stage it again. The engine is:
     BT.601 and no colour label, which shifts saturated colours. The patch writes with the
     input's matrix and copies its colour labels, so the upscale shows the original's colours;
 - the [ComfyUI-AppleSilicon-int8-Fast](https://github.com/Illuminus7/ComfyUI-AppleSilicon-int8-Fast)
-  node at a pinned commit (release 1.4.0), which runs the int8 transformer on the Mac's GPU.
+  node at a pinned commit (release 2.0.7), which runs the int8 transformer on the Mac's GPU.
 
 The pinned versions are at the top of `scripts/build_engine.sh`. To build from local
 copies instead, set `COMFY_SRC` to a ComfyUI folder (and `INT8_SRC`, `RECAVSR_SRC` to the
@@ -131,7 +131,11 @@ that matters.
 ## Logs and temporary files
 
 - The app writes no log files. The engine's output is kept as a short tail in memory
-  and shown only in error messages.
+  and shown only in error messages and in **Copy Diagnostics**.
+- **Copy Diagnostics**, shown once an upscale has started, puts a report for a bug report on the
+  clipboard: app and macOS version, chip, memory, swap and GPU use, the video's size and length,
+  and the engine's last output. The video's name and personal folder names are left out, and
+  nothing is sent anywhere.
 - Model downloads are written as parts next to the final file, then joined.
 - During a job, the video is hard-linked (or copied, if it is on another volume) into
   `~/Library/Application Support/ReCaVSR/input`; ReCaVSR writes the upscaled video into

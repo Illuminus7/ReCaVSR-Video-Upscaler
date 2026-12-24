@@ -45,7 +45,15 @@ enum Upscaler {
         // to the folder it is given) as it goes; Save Video then copies it to the output folder.
         // Both copies go when the job ends.
         defer { try? fm.removeItem(at: AppPaths.temp.appendingPathComponent("temp/recavsr", isDirectory: true)) }
-        let promptID = try await client.queue(graph, clientID: clientID)
+        let promptID: String
+        do {
+            promptID = try await client.queue(graph, clientID: clientID)
+        } catch {
+            guard Task.isCancelled else { throw error }
+            // The engine may have taken the prompt, but its id never arrived.
+            await engine.abandon(promptID: nil)
+            throw CancellationError()
+        }
 
         let upscaleShare = resize == nil ? 0.98 : 0.9
 
@@ -57,7 +65,9 @@ enum Upscaler {
             upscaled = try await waitForOutput(client: client, engine: engine, promptID: promptID,
                                                prefix: prefix, scale: scale, info: info) {
                 guard let blocks = monitor.fraction(promptID: promptID, node: ReCaVSRWorkflow.upscaleNode) else {
-                    report("Loading ReCaVSR…", nil)
+                    // The first progress comes only when the first block (21 frames) is done.
+                    report(monitor.hasStarted(promptID: promptID, node: ReCaVSRWorkflow.upscaleNode)
+                           ? "Processing the first frames…" : "Loading ReCaVSR…", nil)
                     return
                 }
                 if firstBlockAt == nil {
@@ -69,8 +79,10 @@ enum Upscaler {
                 report(progressText(scale: scale, blocks: blocks, from: firstBlockFraction, since: firstBlockAt!),
                        fraction)
             }
-        } catch is CancellationError {
-            await client.interrupt()
+        } catch {
+            // A request cut off by Stop fails with URLError, not CancellationError.
+            guard Task.isCancelled else { throw error }
+            await engine.abandon(promptID: promptID)
             throw CancellationError()
         }
         defer { try? fm.removeItem(at: upscaled) }

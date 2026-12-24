@@ -62,6 +62,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var missingModels: [ModelFile] = []
     /// When the running upscale started (after any model downloads), for the elapsed time.
     @Published private(set) var upscaleStartedAt: Date?
+    /// True from Cancel or Stop until the job has ended.
+    @Published private(set) var isStopping = false
+    /// The latest upscale, for diagnostics.
+    private var lastJob: Diagnostics.Job?
     let engineReady = EngineLocation.bundled.isReady
 
     private let defaults = UserDefaults.standard
@@ -258,6 +262,7 @@ final class AppModel: ObservableObject {
                 try await ensureModels(in: folder, job: id)
                 let started = Date()
                 upscaleStartedAt = started
+                lastJob = Diagnostics.Job(file: video, info: info, scale: chosenScale, resize: chosenResize)
                 let output = try await Upscaler.run(input: video, info: info, scale: chosenScale, resize: chosenResize,
                                                     modelsFolder: folder, engine: engine) { [weak self] text, fraction in
                     Task { @MainActor in self?.update(id, .working(text, fraction)) }
@@ -271,8 +276,35 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Stops the running job. The engine gets a few seconds to stop, so "Stopping…" shows until
+    /// the job has really ended.
     func cancel() {
+        guard let id = jobID, !isStopping else { return }
+        update(id, .working("Stopping…", nil))
+        isStopping = true
         jobTask?.cancel()
+    }
+
+    /// Whether there is an upscale, running or ended, for diagnostics to describe.
+    var hasDiagnostics: Bool { lastJob != nil }
+
+    func copyDiagnostics() {
+        let status: String
+        switch phase {
+        case .working(let text, let fraction):
+            status = text + (fraction.map { " \(Int($0 * 100))%" } ?? "")
+        case .failed(let message): status = "Failed: \(message)"
+        case .cancelled: status = "Stopped by the user"
+        case .batchFinished(let done, let failed, _, _): status = "Batch finished, \(done) done, \(failed) failed"
+        default: status = "Idle"
+        }
+        var text = Diagnostics.report(status: status, elapsed: upscaleStartedAt.map { Date().timeIntervalSince($0) },
+                                      job: lastJob, modelsFolder: modelsFolder, engine: engine)
+        for item in queue where item.failure != nil {
+            text += "\n\nFailed in the batch: " + Diagnostics.redact(item.failure!, modelsFolder: modelsFolder, video: item.url)
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     // MARK: - Batch queue
@@ -317,6 +349,7 @@ final class AppModel: ObservableObject {
                     tried.insert(item.id)
                     runningItemID = item.id
                     upscaleStartedAt = Date()
+                    lastJob = Diagnostics.Job(file: item.url, info: item.info, scale: item.scale, resize: item.resize)
                     update(id, .working(prefix + "Starting…", nil))
                     do {
                         let output = try await Upscaler.run(input: item.url, info: item.info, scale: item.scale, resize: item.resize,
@@ -355,19 +388,22 @@ final class AppModel: ObservableObject {
 
     private func beginJob() -> UUID {
         idleStopTask?.cancel()
+        isStopping = false
         let id = UUID()
         jobID = id
         return id
     }
 
     private func update(_ id: UUID, _ newPhase: Phase) {
-        guard jobID == id else { return }
+        // While stopping, a late progress report must not replace "Stopping…".
+        guard jobID == id, !isStopping else { return }
         phase = newPhase
     }
 
     private func endJob(_ id: UUID, _ finalPhase: Phase) {
         guard jobID == id else { return }
         jobID = nil
+        isStopping = false
         upscaleStartedAt = nil
         isBatchRunning = false
         runningItemID = nil

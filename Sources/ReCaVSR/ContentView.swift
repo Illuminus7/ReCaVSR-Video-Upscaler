@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @ObservedObject var model: AppModel
     @State private var dropTargeted = false
+    @State private var diagnosticsCopied = false
     /// Height of the main column, which the queue panel matches in batch mode.
     @State private var mainHeight: CGFloat = 0
 
@@ -212,9 +213,10 @@ struct ContentView: View {
                     .disabled(!model.canAddToQueue)
                 } else if model.isBusy {
                     Button(role: .cancel) { model.cancel() } label: {
-                        Text("Cancel").frame(maxWidth: .infinity)
+                        Text(model.isStopping ? "Stopping…" : "Cancel").frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
+                    .disabled(model.isStopping)
                 } else {
                     Button { model.startUpscale() } label: {
                         Label("Upscale ×\(model.scale.rawValue)", systemImage: "wand.and.stars")
@@ -277,11 +279,15 @@ struct ContentView: View {
                     progressRow(text)
                 }
                 if let start = model.upscaleStartedAt {
-                    // Redrawn every second.
-                    TimelineView(.periodic(from: start, by: 1)) { context in
-                        Text("Elapsed \(Self.clock(context.date.timeIntervalSince(start)))")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.6))
+                    HStack {
+                        // Redrawn every second.
+                        TimelineView(.periodic(from: start, by: 1)) { context in
+                            Text("Elapsed \(Self.clock(context.date.timeIntervalSince(start)))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
+                        Spacer()
+                        diagnosticsButton
                     }
                 }
             }
@@ -326,13 +332,10 @@ struct ContentView: View {
                 }
             }
         case .cancelled:
-            if !model.missingModels.isEmpty {
-                hint("Cancelled. Partial downloads are kept and will resume next time.")
-            } else if model.mode == .batch && !model.queue.isEmpty {
-                hint(model.queue.count == 1 ? "Stopped. 1 video is left in the queue."
-                                            : "Stopped. \(model.queue.count) videos are left in the queue.")
-            } else {
-                hint("Cancelled.")
+            HStack {
+                cancelledHint
+                Spacer()
+                diagnosticsButton
             }
         case .failed(let message):
             VStack(alignment: .leading, spacing: 4) {
@@ -348,7 +351,38 @@ struct ContentView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(accent)
                 }
+                diagnosticsButton
             }
+        }
+    }
+
+    @ViewBuilder
+    private var cancelledHint: some View {
+        if !model.missingModels.isEmpty {
+            hint("Cancelled. Partial downloads are kept and will resume next time.")
+        } else if model.mode == .batch && !model.queue.isEmpty {
+            hint(model.queue.count == 1 ? "Stopped. 1 video is left in the queue."
+                                        : "Stopped. \(model.queue.count) videos are left in the queue.")
+        } else {
+            hint("Cancelled.")
+        }
+    }
+
+    /// Puts a report for a bug report on the clipboard. Shown once an upscale has started.
+    @ViewBuilder
+    private var diagnosticsButton: some View {
+        if model.hasDiagnostics {
+            Button(diagnosticsCopied ? "Copied" : "Copy Diagnostics") {
+                model.copyDiagnostics()
+                diagnosticsCopied = true
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    diagnosticsCopied = false
+                }
+            }
+            .controlSize(.small)
+            .help("Copies details about this Mac, the upscale and the engine, to paste into a bug report. "
+                  + "File names are left out.")
         }
     }
 
