@@ -57,7 +57,7 @@ it; delete that folder to stage it again. The engine is:
     BT.601 and no colour label, which shifts saturated colours. The patch writes with the
     input's matrix and copies its colour labels, so the upscale shows the original's colours;
 - the [ComfyUI-AppleSilicon-int8-Fast](https://github.com/Illuminus7/ComfyUI-AppleSilicon-int8-Fast)
-  node at a pinned commit (release 2.0.7), which runs the int8 transformer on the Mac's GPU.
+  node at a pinned commit (release 2.0.8), which runs the int8 transformer on the Mac's GPU.
 
 The pinned versions are at the top of `scripts/build_engine.sh`. To build from local
 copies instead, set `COMFY_SRC` to a ComfyUI folder (and `INT8_SRC`, `RECAVSR_SRC` to the

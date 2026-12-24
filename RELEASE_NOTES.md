@@ -1,6 +1,9 @@
-**Download `ReCaVSR-1.3.2.dmg`**, open it and drag ReCaVSR to Applications.
+**Download `ReCaVSR-1.3.3.dmg`**, open it and drag ReCaVSR to Applications.
 
-**What's new in 1.3.2**
+**What's new in 1.3.3**
+- The bundled engine is updated to ComfyUI-AppleSilicon-int8-Fast 2.0.8 (was 2.0.7), which fixes slow 3D convolutions in ReCaVSR.
+
+**New in 1.3.2**
 - Stop now really stops the running upscale. Before, the engine kept working in the background, and a new upscale waited behind the old one. If the engine doesn't respond within a few seconds, the app shuts it down.
 - Copy Diagnostics, shown once an upscale has started, copies a report to paste into a bug report: app and macOS version, chip, memory, swap and GPU use, the video's size and length, and the engine's last output. File names and personal folder names are left out, and nothing is sent anywhere.
 - The status now tells loading the models apart from processing the first frames.
@@ -33,4 +36,4 @@
 
 **First launch:** the app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings ▸ Privacy & Security and click **Open Anyway**.
 
-SHA-256 of the DMG: `cf835873005005a3f258dff08f7d23f4cb3b75b189e0aa22229a7f62c0f8fade`
+SHA-256 of the DMG: `926d3ecd5471d833b81f0653d2e278b08207c0e24b87385e0a29000bc0ef2cf5`

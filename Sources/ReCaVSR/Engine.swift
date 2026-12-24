@@ -106,14 +106,6 @@ final class ComfyEngine: @unchecked Sendable {
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
         environment["PYTHONNOUSERSITE"] = "1"
         environment["PYTHONUNBUFFERED"] = "1"
-        // int8-Fast 2.x leaves video convolutions to PyTorch, which is slower for ReCaVSR than the
-        // node's own shader. Setting this skips the node's chip check, and the shader gives wrong
-        // results before M5, so set it only on a chip known to be M5 or later.
-        if environment["ASFP8_CONV_IM2COL"] == nil,
-           let generation = Self.chipGeneration(Diagnostics.sysctlString("machdep.cpu.brand_string") ?? ""),
-           generation >= 5 {
-            environment["ASFP8_CONV_IM2COL"] = "3d"
-        }
         p.environment = environment
         p.standardInput = FileHandle.nullDevice
 
@@ -199,13 +191,6 @@ final class ComfyEngine: @unchecked Sendable {
     }
 
     // MARK: Helpers
-
-    /// The M-series generation in a chip name: 5 for "Apple M5 Max". Nil for any other name.
-    static func chipGeneration(_ name: String) -> Int? {
-        let prefix = "Apple M"
-        guard name.hasPrefix(prefix) else { return nil }
-        return Int(name.dropFirst(prefix.count).prefix(while: \.isNumber))
-    }
 
     /// Asks the system for a free TCP port on localhost.
     private static func freeLocalPort() throws -> Int {
